@@ -109,19 +109,32 @@ export async function prefetchTranslations(
       result[task.id] ??= {}
       result[task.id][task.field] = translatedText
 
-      // Fire-and-forget cache upsert
-      void supabase.from("translations").upsert(
-        {
-          source_table: sourceTable,
-          source_id: task.id,
-          source_field: task.field,
-          source_lang: detectedSourceLang,
-          target_lang: targetLang,
-          translated_text: translatedText,
-          char_count: task.sourceText.length,
-        },
-        { onConflict: "source_table,source_id,source_field,target_lang" }
-      )
+      // Non-blocking cache upsert — errors are logged but do not affect the response
+      ;(async () => {
+        const { error } = await supabase
+          .from("translations")
+          .upsert(
+            {
+              source_table: sourceTable,
+              source_id: task.id,
+              source_field: task.field,
+              source_lang: detectedSourceLang,
+              target_lang: targetLang,
+              translated_text: translatedText,
+              char_count: task.sourceText.length,
+            },
+            { onConflict: "source_table,source_id,source_field,target_lang" }
+          )
+        if (error) {
+          console.warn("[translations/prefetch] cache upsert failed", {
+            id: task.id,
+            field: task.field,
+            error: error.message,
+          })
+        }
+      })().catch((err: unknown) => {
+        console.warn("[translations/prefetch] cache upsert threw", err)
+      })
     } catch {
       // DeepL error for this item — original text will be used as fallback
     }
