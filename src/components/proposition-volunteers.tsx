@@ -142,7 +142,7 @@ export function PropositionVolunteersProvider({
       description: t("joinSuccessBody"),
     })
     setJoining(false)
-  }, [propositionId, isOrphan, currentUserId, volunteers, showToast, locale])
+  }, [propositionId, isOrphan, currentUserId, volunteers, showToast, locale, t])
 
   const onLeave = useCallback(async () => {
     const supabase = getSupabaseClient()
@@ -164,7 +164,7 @@ export function PropositionVolunteersProvider({
       })
     }
     setLeaving(false)
-  }, [propositionId, currentUserId, volunteers, showToast])
+  }, [propositionId, currentUserId, volunteers, showToast, t])
 
   const value: VolunteersContextValue = {
     volunteers,

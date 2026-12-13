@@ -22,7 +22,7 @@ export function sanitizeNextPath(value: string | null | undefined): string {
 }
 
 export function normalizeOtpCode(value: string): string {
-  return value.replace(/\D/g, "").slice(0, 8)
+  return value.replace(/\D/g, "").slice(0, 6)
 }
 
 export function isOtpCodeValid(value: string): boolean {

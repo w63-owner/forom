@@ -169,13 +169,14 @@ export function createAuthSessionTracker(
   }) => void
 } {
   const startedAt = Date.now()
+  const routeName = route
   let completed = false
   return {
     complete: ({ statusCode, outcome, reason, path }) => {
       if (completed) return
       completed = true
       recordAuthSessionMetric({
-        route,
+        route: routeName,
         outcome,
         statusCode,
         latencyMs: Date.now() - startedAt,

@@ -37,7 +37,9 @@ export function TranslateButton({
     })
 
   const onTranslationRef = useRef(onTranslation)
-  onTranslationRef.current = onTranslation
+  useEffect(() => {
+    onTranslationRef.current = onTranslation
+  })
 
   useEffect(() => {
     onTranslationRef.current(

@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { resolveAuthUser, __resetAuthSnapshotForTests } from "@/utils/supabase/auth-check"
 
-const baseUser: User = {
+const baseUser = {
   id: "longevity-user",
   email: "longevity@example.com",
   user_metadata: { username: "longevity" },
-} as User
+} as unknown as User
 
 function createSupabaseForLongevity(sequence: Array<User | null>): SupabaseClient {
   let idx = 0

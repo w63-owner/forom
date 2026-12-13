@@ -62,7 +62,13 @@ export function PageParentRequests({ pageId, ownerId }: Props) {
       }
       return
     }
-    const normalized: ParentRequest[] = (data ?? []).map((row: any) => ({
+    type RawRow = {
+      id: string
+      created_at: string
+      child: { id: string; name: string; slug: string } | { id: string; name: string; slug: string }[] | null
+      requester: { username: string | null; email: string | null } | { username: string | null; email: string | null }[] | null
+    }
+    const normalized: ParentRequest[] = (data as RawRow[] | null ?? []).map((row) => ({
       id: row.id,
       created_at: row.created_at,
       child: Array.isArray(row.child) ? row.child[0] ?? null : row.child ?? null,
@@ -74,6 +80,7 @@ export function PageParentRequests({ pageId, ownerId }: Props) {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async data-loading pattern; setState fires after await, not synchronously
     void loadRequests()
   }, [pageId, ownerId])
 

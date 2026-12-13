@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { resolveAuthUser, __resetAuthSnapshotForTests } from "@/utils/supabase/auth-check"
-const mockUser: User = {
+const mockUser = {
   id: "chaos-user",
   email: "chaos@example.com",
   user_metadata: null,
-} as User
+} as unknown as User
 
 describe("resolveAuthUser - chaos", () => {
   const originalFetch = globalThis.fetch

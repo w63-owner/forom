@@ -15,6 +15,7 @@ const createBuilder = <T>(result: QueryResult<T>) => {
     eq: () => builder,
     in: () => builder,
     order: () => builder,
+    limit: () => builder,
     maybeSingle: () => builder,
     then: (
       onFulfilled?: (value: QueryResult<T>) => unknown,

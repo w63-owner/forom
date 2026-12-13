@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { resolveAuthUser, __resetAuthSnapshotForTests } from "@/utils/supabase/auth-check"
 
-const mockUser: User = {
+const mockUser = {
   id: "stress-user",
   email: "stress@example.com",
   user_metadata: null,
-} as User
+} as unknown as User
 
 function createMockSupabase(delayMs = 5): SupabaseClient {
   return {

@@ -33,7 +33,7 @@ describe("discover-categories - chaos", () => {
   })
 
   it("chaos: search filter logic with empty query returns all", () => {
-    const q = ""
+    const q: string = ""
     const cats = getCategoriesForUniverseFromCsv("MOBILITY_TRAVEL")
     const filtered = q
       ? cats.filter((c) =>

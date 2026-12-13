@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl"
 import { Languages, Loader2 } from "lucide-react"
 import { CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { SanitizedHtml } from "@/components/sanitized-html"
+import { SanitizedHtmlClient } from "@/components/sanitized-html-client"
 import { useTranslation } from "@/hooks/use-translation"
 
 type Props = {
@@ -56,7 +56,7 @@ export function PropositionCardContent({
       {authorSlot}
       <div className="space-y-4 pt-4">
         {displayDescription?.replace(/<[^>]*>/g, "").trim() ? (
-          <SanitizedHtml
+          <SanitizedHtmlClient
             html={displayDescription}
             className="prose prose-sm max-w-none text-[#333D42] dark:prose-invert"
           />
