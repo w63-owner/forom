@@ -280,7 +280,7 @@ export default function PropositionEditClient({
           setPageError(error.message)
           setPageResults([])
         } else {
-          setPageResults(data ?? [])
+          setPageResults((data ?? []).map((p) => ({ ...p, slug: p.slug ?? "" })))
         }
         setPageLoading(false)
       }, 300),

@@ -3,23 +3,27 @@ import { validateMutationOrigin } from "@/lib/security/origin-guard"
 import { applyRateLimit } from "@/lib/api-rate-limit"
 import { mapSupabaseErrorToHttp } from "@/lib/security/api-error"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
+import type { Database } from "@/types/supabase"
 
 export const dynamic = "force-dynamic"
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-const UNIVERSE_VALUES = [
-  "MOBILITY_TRAVEL", "PUBLIC_SERVICES", "PRODUCTS_TECH", "CONSUMPTION",
-  "LOCAL_LIFE", "ENERGY_UTILITIES", "MEDIA_CULTURE", "HABITAT_REAL_ESTATE",
-  "PROFESSIONAL_LIFE", "LUXURY_LIFESTYLE", "FINANCE_INVESTMENT", "INNOVATION_LAB",
-] as const
+type UniverseType = Database["public"]["Enums"]["universe_type"]
+
+// Values must match the universe_type enum in the database (src/types/supabase.ts)
+const UNIVERSE_VALUES: UniverseType[] = [
+  "MOBILITY_TRAVEL", "PUBLIC_SERVICES", "TECH_PRODUCTS", "CONSUMPTION",
+  "LOCAL_LIFE", "ENERGY_UTILITIES", "MEDIA_CULTURE", "HOUSING_REAL_ESTATE",
+  "PROFESSIONAL_LIFE", "LUXE_LIFESTYLE", "FINANCE_INVESTMENT", "INNOVATION_LAB",
+]
 
 type CreateBody = {
   title?: string
   description?: string | null
   pageId?: string | null
-  universe?: string | null
+  universe?: UniverseType | string | null
   category?: string | null
   subCategory?: string | null
   notifyComments?: boolean
@@ -70,10 +74,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid pageId format." }, { status: 400 })
   }
 
-  const universe = body.universe ?? null
-  if (universe !== null && !UNIVERSE_VALUES.includes(universe as (typeof UNIVERSE_VALUES)[number])) {
+  const rawUniverse = body.universe ?? null
+  if (rawUniverse !== null && !UNIVERSE_VALUES.includes(rawUniverse as UniverseType)) {
     return NextResponse.json({ ok: false, error: "Invalid universe value." }, { status: 400 })
   }
+  const universe = rawUniverse as UniverseType | null
 
   const description = body.description?.trim() || null
   const imageUrls = Array.isArray(body.imageUrls) ? body.imageUrls : []

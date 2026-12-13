@@ -128,8 +128,12 @@ export async function POST(request: Request) {
   }
 
   // --- Fetch source content for uncached fields ---
+  // Dynamic table+columns selection cannot be statically typed with the Database generic.
+  // Using `as any` here is intentional and safe: sourceTable and missingFields are
+  // validated against an allow-list (SOURCE_TABLES / HTML_FIELDS) earlier in this route.
   const selectCols = missingFields.join(", ")
-  const { data: sourceRow, error: sourceError } = await supabase
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: sourceRow, error: sourceError } = await (supabase as any)
     .from(sourceTable)
     .select(selectCols)
     .eq("id", sourceId)

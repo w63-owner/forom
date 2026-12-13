@@ -47,7 +47,7 @@ export default async function PropositionEditPage({ params }: Props) {
       .select("id, name, slug")
       .eq("id", data.page_id)
       .maybeSingle()
-    initialPage = pageData ?? null
+    initialPage = pageData ? { ...pageData, slug: pageData.slug ?? "" } : null
   }
 
   return (

@@ -74,6 +74,8 @@ export async function POST(request: Request) {
     return respond({ ok: false, error: "Invalid commentId." }, 400, propositionId)
   }
 
+  // @ts-expect-error – set_comment_solution_atomic exists in migration 0037 but is
+  // absent from generated types (run `supabase gen types` after full migration sync)
   const { error } = await supabase.rpc("set_comment_solution_atomic", {
     p_proposition_id: propositionId,
     p_comment_id: commentId,
