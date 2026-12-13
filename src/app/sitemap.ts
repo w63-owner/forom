@@ -42,10 +42,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
   })
 
+  // Use only the anon key so that RLS is respected and private content is never indexed.
+  // The service_role key must never be used here – it bypasses RLS and would expose
+  // proposition IDs linked to private pages.
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) {
     return entries
   }
@@ -61,7 +62,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .eq("visibility", "public")
       .not("slug", "is", null)
       .limit(5000),
-    supabase.from("propositions").select("id").limit(5000),
+    // RLS policy "read propositions if page readable_or_orphan" ensures only
+    // propositions with page_id IS NULL or linked to a public page are returned.
+    supabase
+      .from("propositions")
+      .select("id")
+      .limit(5000),
   ])
 
   for (const locale of routing.locales) {

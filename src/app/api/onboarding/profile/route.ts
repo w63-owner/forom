@@ -2,18 +2,13 @@ import { NextResponse } from "next/server"
 import { validateMutationOrigin } from "@/lib/security/origin-guard"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
 import { mapSupabaseErrorToHttp } from "@/lib/security/api-error"
+import { isValidUsername, normalizeUsername } from "@/lib/username-validation"
 
 export const dynamic = "force-dynamic"
 
 type ProfileBody = {
   fullName?: string
   username?: string
-}
-
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,30}$/i
-
-function normalizeUsername(value: string | null | undefined): string {
-  return (value ?? "").trim().toLowerCase()
 }
 
 function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
@@ -34,9 +29,9 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url)
-  const username = normalizeUsername(searchParams.get("username"))
+  const username = normalizeUsername(searchParams.get("username") ?? "")
 
-  if (!USERNAME_PATTERN.test(username)) {
+  if (!isValidUsername(username)) {
     return NextResponse.json({
       ok: true,
       username,
@@ -91,7 +86,7 @@ export async function POST(request: Request) {
   }
 
   const fullName = body.fullName?.trim() ?? ""
-  const username = normalizeUsername(body.username)
+  const username = normalizeUsername(body.username ?? "")
 
   if (fullName.length < 2) {
     return NextResponse.json(
@@ -100,7 +95,7 @@ export async function POST(request: Request) {
     )
   }
 
-  if (!USERNAME_PATTERN.test(username)) {
+  if (!isValidUsername(username)) {
     return NextResponse.json(
       { ok: false, error: "username must be 3-30 chars [a-z0-9._-]." },
       { status: 400 }
@@ -141,26 +136,21 @@ export async function POST(request: Request) {
     .eq("id", userData.user.id)
 
   if (updateError) {
-    // Backward-compatible fallback when onboarding columns are missing or when
-    // onboarding timestamp write fails for transient/schema reasons.
-    const { error: fallbackUpdateError } = await supabase
-      .from("users")
-      .update({ username })
-      .eq("id", userData.user.id)
+    if (isMissingColumnError(updateError)) {
+      // Backward-compatible fallback when onboarding columns are missing
+      const { error: fallbackUpdateError } = await supabase
+        .from("users")
+        .update({ username })
+        .eq("id", userData.user.id)
 
-    if (!fallbackUpdateError) {
-      console.warn(
-        "[onboarding/profile] fallback update used",
-        updateError.code,
-        updateError.message
-      )
+      if (fallbackUpdateError) {
+        const mapped = mapSupabaseErrorToHttp(fallbackUpdateError)
+        return NextResponse.json({ ok: false, error: mapped.message }, { status: mapped.status })
+      }
+      console.warn("[onboarding/profile] fallback update used", updateError.code)
     } else {
-      const mapped = mapSupabaseErrorToHttp(fallbackUpdateError)
-      const message =
-        mapped.status === 500 && fallbackUpdateError.message
-          ? fallbackUpdateError.message
-          : mapped.message
-      return NextResponse.json({ ok: false, error: message }, { status: mapped.status })
+      const mapped = mapSupabaseErrorToHttp(updateError)
+      return NextResponse.json({ ok: false, error: mapped.message }, { status: mapped.status })
     }
   }
 

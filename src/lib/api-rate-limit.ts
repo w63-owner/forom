@@ -23,6 +23,11 @@ const LIMITS: Record<string, RateLimitConfig> = {
   "pages/create": { limit: 5, windowMs: 60_000 },
   "translations": { limit: 20, windowMs: 60_000 },
   "translations/batch": { limit: 30, windowMs: 60_000 },
+  "profile": { limit: 10, windowMs: 60_000 },
+  "notifications": { limit: 20, windowMs: 60_000 },
+  "propositions/status": { limit: 15, windowMs: 60_000 },
+  "propositions/create": { limit: 5, windowMs: 60_000 },
+  "propositions/delete": { limit: 10, windowMs: 60_000 },
 }
 
 function extractIp(request: Request): string {
