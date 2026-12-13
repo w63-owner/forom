@@ -238,18 +238,31 @@ export async function POST(request: Request) {
 
           result[item.sourceId][field] = translatedText
 
-          void supabase.from("translations").upsert(
-            {
-              source_table: sourceTable,
-              source_id: item.sourceId,
-              source_field: field,
-              source_lang: detectedSourceLang,
-              target_lang: targetLang,
-              translated_text: translatedText,
-              char_count: sourceText.length,
-            },
-            { onConflict: "source_table,source_id,source_field,target_lang" }
-          )
+          ;(async () => {
+            const { error } = await supabase
+              .from("translations")
+              .upsert(
+                {
+                  source_table: sourceTable,
+                  source_id: item.sourceId,
+                  source_field: field,
+                  source_lang: detectedSourceLang,
+                  target_lang: targetLang,
+                  translated_text: translatedText,
+                  char_count: sourceText.length,
+                },
+                { onConflict: "source_table,source_id,source_field,target_lang" }
+              )
+            if (error) {
+              console.warn("[translations/batch] cache upsert failed", {
+                sourceId: item.sourceId,
+                field,
+                error: error.message,
+              })
+            }
+          })().catch((err: unknown) => {
+            console.warn("[translations/batch] cache upsert threw", err)
+          })
         } catch {
           // On DeepL error for a single item, skip it gracefully — original will be shown
         }

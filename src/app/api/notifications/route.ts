@@ -221,6 +221,9 @@ export async function GET() {
   return NextResponse.json({ ok: true, notifications: data ?? [] })
 }
 
+/** Exponential back-off delays for Resend 429 retries (ms). */
+const RESEND_RETRY_DELAYS_MS = [1_000, 3_000]
+
 const sendEmail = async ({
   to,
   subject,
@@ -233,19 +236,32 @@ const sendEmail = async ({
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.RESEND_FROM_EMAIL ?? "no-reply@change.app"
   if (!apiKey) return
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to,
-      subject,
-      html,
-    }),
-  })
+
+  let response: Response | null = null
+
+  for (let attempt = 0; attempt <= RESEND_RETRY_DELAYS_MS.length; attempt++) {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to, subject, html }),
+    })
+
+    if (response.status !== 429) break
+
+    const delay = RESEND_RETRY_DELAYS_MS[attempt]
+    if (delay === undefined) break
+
+    const retryAfter = response.headers.get("Retry-After")
+    const waitMs = retryAfter ? Math.min(Number(retryAfter) * 1_000, 10_000) : delay
+    console.warn(`[notifications] Resend 429 on attempt ${attempt + 1}, retrying in ${waitMs}ms`)
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+  }
+
+  if (!response) return
+
   if (!response.ok) {
     const errorText = await response.text().catch(() => "")
     throw new Error(

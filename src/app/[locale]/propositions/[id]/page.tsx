@@ -136,19 +136,22 @@ export default async function PropositionDetails({ params }: Props) {
       ).data ?? null
     : null
 
+  // Single getUser() call — reused for both the private-page check and the
+  // initial vote/comment loading below, avoiding a redundant round-trip to Auth.
+  const {
+    data: { user: currentUser },
+  } = await supabase.auth.getUser()
+
   if (pageData?.visibility === "private") {
-    const {
-      data: { user: sessionUser },
-    } = await supabase.auth.getUser()
-    if (!sessionUser) {
+    if (!currentUser) {
       notFound()
     }
-    const isOwner = pageData.owner_id === sessionUser.id
+    const isOwner = pageData.owner_id === currentUser.id
     const { data: membership } = await supabase
       .from("page_members")
       .select("user_id")
       .eq("page_id", data.page_id)
-      .eq("user_id", sessionUser.id)
+      .eq("user_id", currentUser.id)
       .maybeSingle()
     if (!isOwner && !membership) {
       notFound()
@@ -160,10 +163,6 @@ export default async function PropositionDetails({ params }: Props) {
     .select("user_id, skills_offered, status, created_at, users(username, email, avatar_url)")
     .eq("proposition_id", data.id)
     .order("created_at", { ascending: true })
-
-  const {
-    data: { user: currentUser },
-  } = await supabase.auth.getUser()
   let initialHasVoted: boolean | undefined
   let initialComments: Awaited<ReturnType<typeof loadEnrichedCommentsFlat>>["comments"] = []
   if (currentUser) {

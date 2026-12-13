@@ -176,18 +176,27 @@ export async function POST(request: Request) {
       anyFieldTranslated = true
       newTranslations[field] = translatedText
 
-      void supabase.from("translations").upsert(
-        {
-          source_table: sourceTable,
-          source_id: sourceId,
-          source_field: field,
-          source_lang: detectedSourceLang,
-          target_lang: targetLang,
-          translated_text: translatedText,
-          char_count: sourceText.length,
-        },
-        { onConflict: "source_table,source_id,source_field,target_lang" }
-      )
+      ;(async () => {
+        const { error } = await supabase
+          .from("translations")
+          .upsert(
+            {
+              source_table: sourceTable,
+              source_id: sourceId,
+              source_field: field,
+              source_lang: detectedSourceLang,
+              target_lang: targetLang,
+              translated_text: translatedText,
+              char_count: sourceText.length,
+            },
+            { onConflict: "source_table,source_id,source_field,target_lang" }
+          )
+        if (error) {
+          console.warn("[translations] cache upsert failed", { field, error: error.message })
+        }
+      })().catch((err: unknown) => {
+        console.warn("[translations] cache upsert threw", err)
+      })
     } catch (err) {
       return NextResponse.json(
         {
