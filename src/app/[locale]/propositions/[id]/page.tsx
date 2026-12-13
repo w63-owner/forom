@@ -150,7 +150,7 @@ export default async function PropositionDetails({ params }: Props) {
     const { data: membership } = await supabase
       .from("page_members")
       .select("user_id")
-      .eq("page_id", data.page_id)
+      .eq("page_id", data.page_id!)
       .eq("user_id", currentUser.id)
       .maybeSingle()
     if (!isOwner && !membership) {

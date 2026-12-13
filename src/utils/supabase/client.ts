@@ -1,7 +1,8 @@
 import { createBrowserClient } from "@supabase/ssr"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import type { Database } from "@/types/supabase"
 
-let cachedClient: SupabaseClient | null | undefined
+let cachedClient: SupabaseClient<Database> | null | undefined
 
 function isNavigatorLockAbortError(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return true
@@ -13,7 +14,7 @@ function isNavigatorLockAbortError(error: unknown): boolean {
   )
 }
 
-export const getSupabaseClient = (): SupabaseClient | null => {
+export const getSupabaseClient = (): SupabaseClient<Database> | null => {
   if (cachedClient !== undefined) {
     return cachedClient
   }
@@ -26,7 +27,7 @@ export const getSupabaseClient = (): SupabaseClient | null => {
     return cachedClient
   }
 
-  cachedClient = createBrowserClient(url, anonKey, {
+  cachedClient = createBrowserClient<Database>(url, anonKey, {
     auth: {
       lock: async <R>(name: string, acquireTimeout: number, fn: () => Promise<R>): Promise<R> => {
         if (

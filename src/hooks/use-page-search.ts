@@ -110,7 +110,7 @@ export function usePageSearch({
           .eq("id", initialPageId.trim())
           .maybeSingle()
         if (data) {
-          setSelectedPage(data)
+          setSelectedPage({ ...data, slug: data.slug ?? "" })
           setQuery(data.name)
         } else {
           setQuery(initialPageName || initialPageId)

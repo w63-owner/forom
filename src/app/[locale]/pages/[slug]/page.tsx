@@ -270,7 +270,7 @@ export default async function PageDashboard({ params, searchParams }: Props) {
                       ✓
                     </span>
                   ) : isOwner ? (
-                    <PageVerifyButton pageId={page.id} ownerId={page.owner_id} />
+                    <PageVerifyButton pageId={page.id} ownerId={page.owner_id ?? ""} />
                   ) : null}
                 </CardTitle>
                 <div className="flex flex-wrap items-center gap-2">
@@ -307,7 +307,7 @@ export default async function PageDashboard({ params, searchParams }: Props) {
               <div className="ml-auto pt-1">
                 <PageOwnerMenu
                   pageId={page.id}
-                  ownerId={page.owner_id}
+                  ownerId={page.owner_id ?? ""}
                   isOwner={!!isOwner}
                   initialVisibility={page.visibility === "private" ? "private" : "public"}
                 />
