@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server"
+import { validateMutationOrigin } from "@/lib/security/origin-guard"
+import { applyRateLimit } from "@/lib/api-rate-limit"
+import { mapSupabaseErrorToHttp } from "@/lib/security/api-error"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
+import { isValidUsername } from "@/lib/username-validation"
 
 export const dynamic = "force-dynamic"
-
-const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/i
 
 const normalizeText = (value: unknown, maxLength = 120): string | null => {
   if (typeof value !== "string") return null
@@ -15,10 +17,24 @@ const normalizeText = (value: unknown, maxLength = 120): string | null => {
 const normalizeUrl = (value: unknown): string | null => {
   const normalized = normalizeText(value, 300)
   if (!normalized) return null
+  try {
+    const parsed = new URL(normalized)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null
+  } catch {
+    return null
+  }
   return normalized
 }
 
 export async function POST(request: Request) {
+  const originValidation = validateMutationOrigin(request)
+  if (!originValidation.ok) {
+    return NextResponse.json(
+      { ok: false, error: originValidation.reason ?? "Forbidden origin." },
+      { status: 403 }
+    )
+  }
+
   const supabase = await getSupabaseServerClient()
   if (!supabase) {
     return NextResponse.json({ ok: false, error: "Supabase not configured." }, { status: 500 })
@@ -28,6 +44,9 @@ export async function POST(request: Request) {
   if (userError || !userData.user) {
     return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 })
   }
+
+  const rateLimited = applyRateLimit(request, "profile", userData.user.id)
+  if (rateLimited) return rateLimited
 
   const payload = (await request.json().catch(() => ({}))) as Record<string, unknown>
 
@@ -40,7 +59,7 @@ export async function POST(request: Request) {
   const instagram = normalizeUrl(payload.instagram)
   const tiktok = normalizeUrl(payload.tiktok)
 
-  if (!username || !USERNAME_PATTERN.test(username)) {
+  if (!username || !isValidUsername(username)) {
     return NextResponse.json(
       { ok: false, error: "Invalid username format." },
       { status: 400 }
@@ -53,7 +72,8 @@ export async function POST(request: Request) {
     .eq("id", userData.user.id)
 
   if (updateProfileError) {
-    return NextResponse.json({ ok: false, error: updateProfileError.message }, { status: 500 })
+    const mapped = mapSupabaseErrorToHttp(updateProfileError)
+    return NextResponse.json({ ok: false, error: mapped.message }, { status: mapped.status })
   }
 
   const metadata = {
@@ -73,7 +93,7 @@ export async function POST(request: Request) {
   })
 
   if (metadataError) {
-    return NextResponse.json({ ok: false, error: metadataError.message }, { status: 500 })
+    return NextResponse.json({ ok: false, error: "Internal server error." }, { status: 500 })
   }
 
   return NextResponse.json({
@@ -87,7 +107,6 @@ export async function POST(request: Request) {
       linkedin,
       instagram,
       tiktok,
-      email: userData.user.email ?? null,
     },
   })
 }
