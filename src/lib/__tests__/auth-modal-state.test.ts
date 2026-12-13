@@ -7,6 +7,7 @@ import {
   isOtpCodeValid,
   normalizeAuthMode,
   normalizeOtpCode,
+  resolveAuthMode,
   sanitizeNextPath,
 } from "@/lib/security/auth-modal-state"
 
@@ -16,6 +17,13 @@ describe("auth modal state helpers", () => {
     expect(normalizeAuthMode("login")).toBe("login")
     expect(normalizeAuthMode("other")).toBeNull()
     expect(normalizeAuthMode(null)).toBeNull()
+  })
+
+  it("preserves a requested auth mode and falls back safely", () => {
+    expect(resolveAuthMode("signup")).toBe("signup")
+    expect(resolveAuthMode("login")).toBe("login")
+    expect(resolveAuthMode("other")).toBe("login")
+    expect(resolveAuthMode(null, "signup")).toBe("signup")
   })
 
   it("sanitizes next path to a safe internal path", () => {

@@ -1,5 +1,3 @@
-"use client"
-
 export type AuthModalMode = "signup" | "login"
 export type AuthModalStep = "form" | "verify_code"
 
@@ -13,6 +11,13 @@ export const OTP_LOCKOUT_MINUTES = 10
 export function normalizeAuthMode(value: string | null | undefined): AuthModalMode | null {
   if (value === "signup" || value === "login") return value
   return null
+}
+
+export function resolveAuthMode(
+  value: string | null | undefined,
+  fallback: AuthModalMode = "login"
+): AuthModalMode {
+  return normalizeAuthMode(value) ?? fallback
 }
 
 export function sanitizeNextPath(value: string | null | undefined): string {

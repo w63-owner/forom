@@ -884,6 +884,7 @@ export type Database = {
     }
     Functions: {
       can_read_page: { Args: { _page_id: string }; Returns: boolean }
+      get_page_invitation_preview: { Args: { p_token: string }; Returns: Json }
       get_proposition_counts_by_universe: {
         Args: Record<PropertyKey, never>
         Returns: {
