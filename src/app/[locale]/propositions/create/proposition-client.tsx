@@ -39,7 +39,6 @@ import { usePageSearch, type PageResult } from "@/hooks/use-page-search"
 import {
   sanitizeQuery,
   stripHtml,
-  isDuplicatePropositionError,
   canSubmitProposition,
 } from "@/lib/proposition-submission"
 import { ensureFreshSession } from "@/lib/auth/ensure-fresh-session"
@@ -1067,27 +1066,25 @@ export default function CreatePropositionClient({
     }
 
     const descriptionText = stripHtml(description ?? "")
-    const { data, error } = await supabase
-      .from("propositions")
-      .insert({
-        author_id: user.id,
+    const createRes = await fetch("/api/propositions/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         title: trimmedTitle,
         description: descriptionText ? description : null,
-        status: "Open",
-        page_id: selectedPage?.id ?? null,
+        pageId: selectedPage?.id ?? null,
         universe: universe ?? null,
         category: category || null,
-        sub_category: subCategory || null,
-        notify_comments: notifyComments,
-        notify_volunteers: notifyVolunteers,
-        notify_solutions: notifySolutions,
-        image_urls: imageUrls,
-      })
-      .select("id")
-      .single()
-
-    if (error || !data) {
-      if (error?.code === "42501") {
+        subCategory: subCategory || null,
+        notifyComments: notifyComments,
+        notifyVolunteers: notifyVolunteers,
+        notifySolutions: notifySolutions,
+        imageUrls: imageUrls,
+      }),
+    })
+    const createBody = await createRes.json().catch(() => ({}))
+    if (!createRes.ok || !createBody?.ok) {
+      if (createRes.status === 403) {
         showToast({
           variant: "warning",
           title: tCommon("permissionDeniedTitle"),
@@ -1097,16 +1094,12 @@ export default function CreatePropositionClient({
         setSubmitLoading(false)
         return
       }
-      setSubmitError(
-        isDuplicatePropositionError(error ?? null)
-          ? t("duplicatePropositionError")
-          : (error?.message ?? t("createPropositionError"))
-      )
+      setSubmitError(createBody?.error ?? t("createPropositionError"))
       setSubmitLoading(false)
       return
     }
 
-    router.push(`/propositions/${data.id}`)
+    router.push(`/propositions/${createBody.propositionId}`)
   }, [
     category,
     description,

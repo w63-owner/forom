@@ -116,24 +116,18 @@ export function PropositionActionsMenu({ propositionId, authorId }: Props) {
 
   const handleDelete = async () => {
     if (!isAuthor || loadingDelete) return
-    const supabase = getSupabaseClient()
-    if (!supabase) return
-    const user = await resolveAuthUser(supabase, {
-      timeoutMs: 3500,
-      includeServerFallback: true,
-    })
-    if (!user || user.id !== authorId) return
     setLoadingDelete(true)
-    const { error } = await supabase
-      .from("propositions")
-      .delete()
-      .eq("id", propositionId)
-      .eq("author_id", user.id)
-    if (error) {
+    const res = await fetch("/api/propositions/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ propositionId }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok || !body?.ok) {
       showToast({
         variant: "error",
         title: t("deleteError"),
-        description: error.message,
+        description: body?.error ?? t("deleteError"),
       })
       setLoadingDelete(false)
       return
