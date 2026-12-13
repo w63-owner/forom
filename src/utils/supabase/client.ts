@@ -47,7 +47,14 @@ export const getSupabaseClient = (): SupabaseClient<Database> | null => {
                   },
               async (lock) => {
                 if (lock) {
-                  return await fn()
+                  // Guard: release the lock if fn() hangs (prevents navigator lock deadlock).
+                  // 8 s is generous enough for real network calls but prevents eternal holds.
+                  return await Promise.race([
+                    fn(),
+                    new Promise<never>((_, reject) =>
+                      setTimeout(() => reject(new Error("auth_lock_fn_timeout")), 8000)
+                    ),
+                  ])
                 }
                 return undefined as unknown as R
               }

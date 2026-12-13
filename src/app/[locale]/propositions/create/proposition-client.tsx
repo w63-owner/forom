@@ -914,7 +914,6 @@ export default function CreatePropositionClient({
     linkChoice as "none" | "existing" | "create",
     Boolean(selectedPage)
   )
-
   useEffect(() => {
     if (step !== 2 || !trimmedTitle) return
 
@@ -966,7 +965,10 @@ export default function CreatePropositionClient({
   // page search handled by usePageSearch hook
 
   const handleSubmit = useCallback(async () => {
-    if (!trimmedTitle) return
+    try {
+    if (!trimmedTitle) {
+      return
+    }
     if (linkChoice === "existing" && !selectedPage) {
       setSubmitError(t("selectExistingPageError"))
       return
@@ -1100,6 +1102,10 @@ export default function CreatePropositionClient({
     }
 
     router.push(`/propositions/${createBody.propositionId}`)
+    } catch (err) {
+      setSubmitLoading(false)
+      setSubmitError(err instanceof Error ? err.message : "Une erreur inattendue s'est produite.")
+    }
   }, [
     category,
     description,

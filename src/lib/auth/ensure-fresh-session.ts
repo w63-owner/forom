@@ -27,7 +27,19 @@ export async function ensureFreshSession(
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const { data, error } = await supabase.auth.getUser()
+      // Use getSession() instead of getUser():
+      //  – getSession() reads from localStorage when the access token is still valid (no network call).
+      //  – getUser() always fires a /auth/v1/user request that can hang indefinitely and dead-lock
+      //    the navigator lock held by all subsequent Supabase auth operations.
+      //  – The API route (/api/propositions/create) performs its own server-side getUser() validation,
+      //    so this client-side check is only a UX guard (redirect to login), not the security boundary.
+      const { data, error } = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("auth_getSession_timeout")), 5000)
+        ),
+      ])
+
       if (error) {
         lastReason = error.message
         if (isTransientSessionReason(error.message)) {
@@ -36,8 +48,8 @@ export async function ensureFreshSession(
         }
         return { ok: false, kind: "unknown", reason: lastReason }
       }
-      if (data?.user?.id) {
-        return { ok: true, userId: data.user.id }
+      if (data?.session?.user?.id) {
+        return { ok: true, userId: data.session.user.id }
       }
       return { ok: false, kind: "unauthenticated", reason: "no_active_session" }
     } catch (error) {

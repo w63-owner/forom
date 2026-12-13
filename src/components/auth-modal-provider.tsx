@@ -61,8 +61,12 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     try {
       const supabase = getSupabaseClient()
       if (!supabase) return
-      const { data: authData } = await supabase.auth.getUser()
-      if (!authData.user) {
+      // Use getSession() (localStorage, no network call when token is valid) instead of
+      // getUser() (always a /auth/v1/user network request that can hang and dead-lock the
+      // navigator lock shared by all Supabase auth operations in this tab).
+      // The onboarding /api/onboarding/state route performs its own server-side validation.
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (!sessionData.session?.user) {
         return
       }
       const forceWelcome =
