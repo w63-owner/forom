@@ -148,6 +148,7 @@ export function PageParentRequest({ pageId, ownerId }: Props) {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async data-loading pattern; setState fires after await, not synchronously
     void loadCurrent()
   }, [pageId, ownerId])
 

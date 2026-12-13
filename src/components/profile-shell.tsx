@@ -139,7 +139,6 @@ export function ProfileShell({
   const [instagram, setInstagram] = useState("")
   const [tiktok, setTiktok] = useState("")
   const [savingProfile, setSavingProfile] = useState(false)
-  const [profileMessage, setProfileMessage] = useState<string | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url ?? null)
   const [avatarModalOpen, setAvatarModalOpen] = useState(false)
@@ -184,7 +183,6 @@ export function ProfileShell({
   const handleSaveProfile = async () => {
     setSavingProfile(true)
     setProfileError(null)
-    setProfileMessage(null)
     try {
       const response = await fetch("/api/profile", {
         method: "POST",
@@ -207,7 +205,10 @@ export function ProfileShell({
         setProfileError(payload?.error ?? "Unable to save profile.")
         return
       }
-      setProfileMessage("Profile updated.")
+      showToast({
+        variant: "success",
+        title: tProfile("profileUpdatedTitle"),
+      })
     } catch {
       setProfileError("Unable to save profile.")
     } finally {
@@ -497,9 +498,6 @@ export function ProfileShell({
 
                 {profileError ? (
                   <p className="text-sm text-destructive">{profileError}</p>
-                ) : null}
-                {profileMessage ? (
-                  <p className="text-sm text-emerald-600">{profileMessage}</p>
                 ) : null}
                 {avatarMessage ? (
                   <p className="text-sm text-emerald-600">{avatarMessage}</p>

@@ -11,14 +11,10 @@ import {
 } from "@/lib/security/internal-signature"
 
 describe("auth metrics route", () => {
-  const originalNodeEnv = process.env.NODE_ENV
-  const originalSigningSecret = process.env.INTERNAL_API_SIGNING_SECRET
-
   beforeEach(() => {
     resetAuthSessionMetricsForTests()
     vi.spyOn(console, "info").mockImplementation(() => undefined)
-    process.env.NODE_ENV = originalNodeEnv
-    process.env.INTERNAL_API_SIGNING_SECRET = originalSigningSecret
+    vi.unstubAllEnvs()
   })
 
   it("returns auth metrics snapshot in non-production mode", async () => {
@@ -55,8 +51,8 @@ describe("auth metrics route", () => {
   })
 
   it("rejects unsigned requests in production when secret is configured", async () => {
-    process.env.NODE_ENV = "production"
-    process.env.INTERNAL_API_SIGNING_SECRET = "test-secret"
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("INTERNAL_API_SIGNING_SECRET", "test-secret")
     const request = new Request("http://localhost:3000/api/auth/metrics", {
       method: "GET",
     })
@@ -65,8 +61,8 @@ describe("auth metrics route", () => {
   })
 
   it("accepts signed requests in production when signature is valid", async () => {
-    process.env.NODE_ENV = "production"
-    process.env.INTERNAL_API_SIGNING_SECRET = "test-secret"
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("INTERNAL_API_SIGNING_SECRET", "test-secret")
     const timestamp = Date.now().toString()
     const signature = createInternalRequestSignature({
       payload: "",

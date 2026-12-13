@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import DOMPurify from "isomorphic-dompurify"
+import { getSafeHtmlFallback } from "@/lib/html-safe-fallback"
 
 type Props = {
   html: string
@@ -39,7 +40,7 @@ export function SanitizedHtml({ html, className }: Props) {
         ADD_ATTR: ["target"],
       })
     } catch {
-      return html
+      return getSafeHtmlFallback(html)
     }
   }, [html])
 

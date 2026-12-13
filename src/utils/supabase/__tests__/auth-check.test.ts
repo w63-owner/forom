@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import type { SupabaseClient, User } from "@supabase/supabase-js"
 import { resolveAuthUser, __resetAuthSnapshotForTests, getAuthSnapshotUser } from "@/utils/supabase/auth-check"
 
-const mockUser: User = {
+const mockUser = {
   id: "user-1",
   email: "test@example.com",
   user_metadata: { username: "testuser" },
-} as User
+} as unknown as User
 
 function createMockSupabase(overrides: {
   getSession?: () => Promise<{ data: { session: { user: User } | null } }>

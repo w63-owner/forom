@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { startTransition, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { MessageSquare } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -103,9 +103,11 @@ export function PagePropositionsTable({
   const [voteCountsById, setVoteCountsById] = useState<Record<string, number>>({})
 
   useEffect(() => {
-    setItems(initialItems)
-    setHasMore(initialItems.length >= pageSize)
-    setVotedIds(new Set(initialVotedIds ?? []))
+    startTransition(() => {
+      setItems(initialItems)
+      setHasMore(initialItems.length >= pageSize)
+      setVotedIds(new Set(initialVotedIds ?? []))
+    })
   }, [initialItems, initialVotedIds, pageSize])
 
   const getAuthorMeta = (item: PropositionItem) => {
