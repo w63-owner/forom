@@ -904,6 +904,17 @@ export type Database = {
         Returns: number
       }
       redeem_page_invitation: { Args: { p_token: string }; Returns: Json }
+      set_comment_solution_atomic: {
+        Args: {
+          p_actor_user_id: string
+          p_comment_id: string
+          p_next_value: boolean
+          p_proposition_id: string
+        }
+        Returns: {
+          ok: boolean
+        }[]
+      }
       show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       toggle_proposition_vote: {
