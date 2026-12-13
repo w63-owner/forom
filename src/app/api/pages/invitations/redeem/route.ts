@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server"
 import { validateMutationOrigin } from "@/lib/security/origin-guard"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
-import {
-  hashInvitationToken,
-  isInvitationActive,
-  type InvitationRecord,
-} from "@/lib/private-pages"
 import { checkRateLimit } from "@/lib/private-pages-rate-limit"
 
 export const dynamic = "force-dynamic"
 
 type Body = {
   token?: string
+}
+
+type RedeemResult = {
+  ok: boolean
+  error?: string
+  status?: number
+  pageId?: string
+  pageSlug?: string
+  alreadyMember?: boolean
 }
 
 export async function POST(request: Request) {
@@ -53,7 +57,10 @@ export async function POST(request: Request) {
       : !userRate.ok
         ? userRate.retryAfterMs
         : 0
-    return NextResponse.json({ ok: false, error: "Too many requests." }, { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } })
+    return NextResponse.json(
+      { ok: false, error: "Too many requests." },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } }
+    )
   }
 
   let body: Body
@@ -68,88 +75,40 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 })
   }
 
-  const tokenHash = hashInvitationToken(token)
-  const { data: invitation, error: invitationError } = await supabase
-    .from("page_invitations")
-    .select("id, page_id, expires_at, revoked_at, max_uses, used_count")
-    .eq("token_hash", tokenHash)
-    .maybeSingle()
+  // Delegate all invitation logic to the atomic SECURITY DEFINER RPC.
+  // The RPC hashes the token internally, validates atomically, and inserts the
+  // membership in a single transaction – removing the RLS incompatibility that
+  // existed when the route performed these steps with the user's session.
+  const { data: result, error: rpcError } = await supabase.rpc(
+    "redeem_page_invitation",
+    { p_token: token }
+  )
 
-  if (invitationError) {
-    return NextResponse.json({ ok: false, error: invitationError.message }, { status: 500 })
-  }
-  if (!invitation) {
-    return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 })
-  }
-
-  if (!isInvitationActive(invitation as InvitationRecord)) {
-    return NextResponse.json({ ok: false, error: "Invitation expired or revoked." }, { status: 410 })
+  if (rpcError) {
+    if (rpcError.message?.includes("Unauthorized") || rpcError.code === "P0001") {
+      return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 })
+    }
+    return NextResponse.json({ ok: false, error: "Internal error." }, { status: 500 })
   }
 
-  const { data: existingMembership } = await supabase
-    .from("page_members")
-    .select("page_id")
-    .eq("page_id", invitation.page_id)
-    .eq("user_id", authData.user.id)
-    .maybeSingle()
-
-  const { data: page } = await supabase
-    .from("pages")
-    .select("id, slug")
-    .eq("id", invitation.page_id)
-    .maybeSingle()
-
-  if (!page?.slug) {
-    return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 })
+  const payload = result as RedeemResult
+  if (!payload?.ok) {
+    const httpStatus = payload?.status ?? 400
+    return NextResponse.json({ ok: false, error: payload?.error ?? "Error." }, { status: httpStatus })
   }
 
-  if (existingMembership) {
-    return NextResponse.json({
-      ok: true,
-      pageId: page.id,
-      pageSlug: page.slug,
-      alreadyMember: true,
+  if (payload.pageId) {
+    console.info("private_page_invite_redeemed", {
+      pageId: payload.pageId,
+      userId: authData.user.id,
+      alreadyMember: payload.alreadyMember ?? false,
     })
   }
 
-  const nextUsedCount = invitation.used_count + 1
-  const { error: consumeError } = await supabase
-    .from("page_invitations")
-    .update({ used_count: nextUsedCount, last_used_at: new Date().toISOString() })
-    .eq("id", invitation.id)
-    .eq("used_count", invitation.used_count)
-    .is("revoked_at", null)
-
-  if (consumeError) {
-    return NextResponse.json({ ok: false, error: consumeError.message }, { status: 500 })
-  }
-
-  const { error: membershipError } = await supabase
-    .from("page_members")
-    .upsert(
-      {
-        page_id: invitation.page_id,
-        user_id: authData.user.id,
-        role: "viewer",
-      },
-      { onConflict: "page_id,user_id" }
-    )
-
-  if (membershipError) {
-    return NextResponse.json({ ok: false, error: membershipError.message }, { status: 500 })
-  }
-
-  console.info("private_page_invite_redeemed", {
-    pageId: page.id,
-    userId: authData.user.id,
-    invitationId: invitation.id,
-  })
-
   return NextResponse.json({
     ok: true,
-    pageId: page.id,
-    pageSlug: page.slug,
-    alreadyMember: false,
+    pageId: payload.pageId,
+    pageSlug: payload.pageSlug,
+    alreadyMember: payload.alreadyMember ?? false,
   })
 }
-
