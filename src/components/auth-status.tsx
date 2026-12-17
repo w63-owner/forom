@@ -1164,7 +1164,7 @@ export function AuthStatus({ initialSession, className }: AuthStatusProps = {}) 
         size="sm"
         variant="outline"
         className="link-nav"
-        onClick={() => openAuthModal("signup", pathname || `/${locale}`)}
+        onClick={() => openAuthModal("login", pathname || `/${locale}`)}
       >
         {t("login")}
       </Button>
