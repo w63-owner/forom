@@ -23,6 +23,7 @@ import { isAbortLikeError } from "@/lib/async-resilience"
 import { useLocale } from "next-intl"
 
 const FORCE_ONBOARDING_WELCOME_KEY = "forom_force_onboarding_welcome"
+const ONBOARDING_REFRESH_TTL_MS = 30_000
 
 type PendingAction = () => void
 
@@ -56,9 +57,26 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
   const [nextPath, setNextPath] = useState("/")
   const finalizeInFlightRef = useRef(false)
   const pendingActionRef = useRef<PendingAction | null>(null)
+  const pathnameRef = useRef(pathname)
+  const onboardingRefreshInFlightRef = useRef<Promise<void> | null>(null)
+  const onboardingLastRefreshAtRef = useRef(0)
 
-  const refreshOnboardingState = useCallback(async () => {
-    try {
+  useEffect(() => {
+    pathnameRef.current = pathname
+  }, [pathname])
+
+  const refreshOnboardingState = useCallback((options?: { force?: boolean }) => {
+    if (onboardingRefreshInFlightRef.current) {
+      return onboardingRefreshInFlightRef.current
+    }
+    if (
+      !options?.force &&
+      Date.now() - onboardingLastRefreshAtRef.current < ONBOARDING_REFRESH_TTL_MS
+    ) {
+      return Promise.resolve()
+    }
+
+    const refresh = async () => {
       const supabase = getSupabaseClient()
       if (!supabase) return
       // Use getSession() (localStorage, no network call when token is valid) instead of
@@ -77,11 +95,12 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
           window.sessionStorage.removeItem(FORCE_ONBOARDING_WELCOME_KEY)
         }
         router.push(
-          `/${locale}/onboarding?welcome=1&next=${encodeURIComponent(pathname || "/")}`
+          `/${locale}/onboarding?welcome=1&next=${encodeURIComponent(pathnameRef.current || "/")}`
         )
         return
       }
       const response = await fetch("/api/onboarding/state", { cache: "no-store" })
+      onboardingLastRefreshAtRef.current = Date.now()
       const payload = (await response.json().catch(() => null)) as
         | {
             ok?: boolean
@@ -99,11 +118,19 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       // Do not auto-open onboarding from generic "needsOnboarding" checks.
       // Onboarding is only auto-opened immediately after email verification.
       void payload
-    } catch (error) {
-      if (isAbortLikeError(error)) return
-      // Ignore transient client-side fetch errors; next auth event will retry.
     }
-  }, [locale, pathname, router])
+
+    const promise = refresh()
+      .catch((error: unknown) => {
+        if (isAbortLikeError(error)) return
+        // Ignore transient client-side fetch errors; next auth event will retry.
+      })
+      .finally(() => {
+        onboardingRefreshInFlightRef.current = null
+      })
+    onboardingRefreshInFlightRef.current = promise
+    return promise
+  }, [locale, router])
 
   const finalizeSignedIn = useCallback(
     (requestedNextPath?: string) => {
@@ -126,7 +153,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       } else if (action) {
         setTimeout(action, 300)
       }
-      void refreshOnboardingState()
+      void refreshOnboardingState({ force: true })
     },
     [nextPath, pathname, refreshOnboardingState, router, searchParams]
   )
@@ -175,7 +202,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
         finalizeSignedIn()
         return
       }
-      void refreshOnboardingState()
+      void refreshOnboardingState({ force: event === "SIGNED_IN" })
     })
     return () => {
       subscription.subscription.unsubscribe()

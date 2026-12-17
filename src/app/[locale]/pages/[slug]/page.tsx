@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { Metadata } from "next"
+import { cache } from "react"
 import { notFound } from "next/navigation"
 import { getTranslations, setRequestLocale } from "next-intl/server"
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +13,21 @@ import { PagePropositionsTable } from "@/components/page-propositions-table"
 import { PageDescriptionTranslatable } from "@/components/page-description-translatable"
 import { compareStatuses } from "@/lib/status-labels"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
+
+const getPageBySlug = cache(async (slug: string) => {
+  const supabase = await getSupabaseServerClient()
+  if (!supabase) return null
+
+  const { data } = await supabase
+    .from("pages")
+    .select(
+      "id, name, description, category, is_verified, reactivity_score, website_url, certification_type, owner_id, owner_notify_daily, owner_vote_threshold, parent_page_id, visibility"
+    )
+    .eq("slug", slug)
+    .maybeSingle()
+
+  return data
+})
 
 type Props = {
   params: Promise<{ slug: string; locale: string }>
@@ -27,13 +43,7 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, locale } = await params
-  const supabase = await getSupabaseServerClient()
-  if (!supabase) return {}
-  const { data: page } = await supabase
-    .from("pages")
-    .select("name, description, visibility")
-    .eq("slug", slug)
-    .maybeSingle()
+  const page = await getPageBySlug(slug)
   if (!page) return {}
   const description =
     page.description?.replace(/<[^>]*>/g, "").trim() ||
@@ -56,11 +66,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PageDashboard({ params, searchParams }: Props) {
   const { slug, locale } = await params
   setRequestLocale(locale)
-  const [tCommon, tPage, tCategories, supabase] = await Promise.all([
+  const [tCommon, tPage, tCategories, supabase, page] = await Promise.all([
     getTranslations("Common"),
     getTranslations("PageDashboard"),
     getTranslations("Categories"),
     getSupabaseServerClient(),
+    getPageBySlug(slug),
   ])
   const queryParams = (await searchParams) ?? {}
   const sort = queryParams.sort === "recent" ? "recent" : "top"
@@ -85,15 +96,7 @@ export default async function PageDashboard({ params, searchParams }: Props) {
     )
   }
 
-  const { data: page, error: pageError } = await supabase
-    .from("pages")
-    .select(
-      "id, name, description, category, is_verified, reactivity_score, website_url, certification_type, owner_id, owner_notify_daily, owner_vote_threshold, parent_page_id, visibility"
-    )
-    .eq("slug", slug)
-    .single()
-
-  if (pageError || !page) {
+  if (!page) {
     notFound()
   }
 

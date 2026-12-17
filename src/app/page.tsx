@@ -67,6 +67,7 @@ export default async function Home() {
         <div className="space-y-3">
           <Link
             href="/pages/forom"
+            prefetch
             className="link-nav text-xs font-semibold uppercase tracking-[0.25em] text-muted-foreground hover:text-foreground"
           >
             FOROM

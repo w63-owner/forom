@@ -144,10 +144,10 @@ export function PagePropositionSearch({
     const next = new URLSearchParams()
     if (value.trim()) next.set("q", value.trim())
     if (statusValue && statusValue !== "all") next.set("status", statusValue)
-    if (sort) next.set("sort", sort)
+    if (sort && sort !== "top") next.set("sort", sort)
     if (statusSort) next.set("statusSort", statusSort)
-    if (statusOrder) next.set("statusOrder", statusOrder)
-    if (tab) next.set("tab", tab)
+    if (statusSort && statusOrder === "desc") next.set("statusOrder", statusOrder)
+    if (tab && tab !== "propositions") next.set("tab", tab)
     if (theme) next.set("theme", theme)
     if (typeof limit === "number" && Number.isFinite(limit) && limit > 0) {
       next.set("limit", String(Math.floor(limit)))
