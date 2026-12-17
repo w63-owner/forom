@@ -3,6 +3,8 @@ import { getSupabaseServerClient } from "@/utils/supabase/server"
 import { validateMutationOrigin } from "@/lib/security/origin-guard"
 import { applyRateLimit } from "@/lib/api-rate-limit"
 import { translateText } from "@/lib/translations/deepl-client"
+import { getSupabaseAdminClient } from "@/utils/supabase/admin"
+import type { Database } from "@/types/supabase"
 
 export const dynamic = "force-dynamic"
 
@@ -29,6 +31,9 @@ type TranslateBody = {
   fields?: string[]
   targetLang?: string
 }
+
+type TranslationInsert =
+  Database["public"]["Tables"]["translations"]["Insert"]
 
 export async function POST(request: Request) {
   const originCheck = validateMutationOrigin(request)
@@ -156,6 +161,7 @@ export async function POST(request: Request) {
   }
 
   const newTranslations: Record<string, string> = {}
+  const cacheRows: TranslationInsert[] = []
   let anyFieldTranslated = cachedMap.size > 0
 
   for (const field of missingFields) {
@@ -172,34 +178,23 @@ export async function POST(request: Request) {
         isHtml: HTML_FIELDS.has(field),
       })
 
+      const text =
+        detectedSourceLang === targetLang ? sourceText : translatedText
       if (detectedSourceLang === targetLang) {
-        newTranslations[field] = sourceText
-        continue
+        newTranslations[field] = text
+      } else {
+        anyFieldTranslated = true
+        newTranslations[field] = text
       }
 
-      anyFieldTranslated = true
-      newTranslations[field] = translatedText
-
-      ;(async () => {
-        const { error } = await supabase
-          .from("translations")
-          .upsert(
-            {
-              source_table: sourceTable,
-              source_id: sourceId,
-              source_field: field,
-              source_lang: detectedSourceLang,
-              target_lang: targetLang,
-              translated_text: translatedText,
-              char_count: sourceText.length,
-            },
-            { onConflict: "source_table,source_id,source_field,target_lang" }
-          )
-        if (error) {
-          console.warn("[translations] cache upsert failed", { field, error: error.message })
-        }
-      })().catch((err: unknown) => {
-        console.warn("[translations] cache upsert threw", err)
+      cacheRows.push({
+        source_table: sourceTable,
+        source_id: sourceId,
+        source_field: field,
+        source_lang: detectedSourceLang,
+        target_lang: targetLang,
+        translated_text: text,
+        char_count: sourceText.length,
       })
     } catch (err) {
       return NextResponse.json(
@@ -209,6 +204,24 @@ export async function POST(request: Request) {
         },
         { status: 502 }
       )
+    }
+  }
+
+  if (cacheRows.length > 0) {
+    const admin = getSupabaseAdminClient()
+    if (!admin) {
+      console.error("[translations] service role is not configured")
+    } else {
+      const { error } = await admin
+        .from("translations")
+        .upsert(cacheRows, {
+          onConflict: "source_table,source_id,source_field,target_lang",
+        })
+      if (error) {
+        console.warn("[translations] cache upsert failed", {
+          error: error.message,
+        })
+      }
     }
   }
 

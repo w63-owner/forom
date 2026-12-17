@@ -3,6 +3,8 @@ import { getSupabaseServerClient } from "@/utils/supabase/server"
 import { validateMutationOrigin } from "@/lib/security/origin-guard"
 import { applyRateLimit } from "@/lib/api-rate-limit"
 import { translateText } from "@/lib/translations/deepl-client"
+import { getSupabaseAdminClient } from "@/utils/supabase/admin"
+import type { Database } from "@/types/supabase"
 
 export const dynamic = "force-dynamic"
 
@@ -24,6 +26,10 @@ const ALLOWED_LANGS = ["fr", "en"] as const
 const DEEPL_LANG_MAP: Record<string, "FR" | "EN"> = { fr: "FR", en: "EN" }
 
 const MAX_ITEMS = 50
+const TRANSLATION_CONCURRENCY = 5
+
+type TranslationInsert =
+  Database["public"]["Tables"]["translations"]["Insert"]
 
 type BatchItem = {
   sourceTable?: string
@@ -208,63 +214,67 @@ export async function POST(request: Request) {
       ])
     )
 
-    // Translate each missing item/field
-    for (const item of missingItems) {
+    const tasks = missingItems.flatMap((item) => {
       const sourceRow = sourceIndex.get(item.sourceId)
-      if (!sourceRow) continue
+      if (!sourceRow) return []
 
-      for (const field of item.missingFields) {
+      return item.missingFields.flatMap((field) => {
         const sourceText = sourceRow[field] as string | null
         if (!sourceText?.trim()) {
           result[item.sourceId] ??= {}
           result[item.sourceId][field] = ""
-          continue
+          return []
         }
+        return [{ item, field, sourceText }]
+      })
+    })
 
-        try {
-          const { translatedText, detectedSourceLang } = await translateText({
-            text: sourceText,
-            targetLang: deepLTarget,
-            isHtml: HTML_FIELDS.has(field),
-          })
+    const cacheRows: TranslationInsert[] = []
+    for (let index = 0; index < tasks.length; index += TRANSLATION_CONCURRENCY) {
+      const batch = tasks.slice(index, index + TRANSLATION_CONCURRENCY)
+      await Promise.all(
+        batch.map(async ({ item, field, sourceText }) => {
+          try {
+            const { translatedText, detectedSourceLang } = await translateText({
+              text: sourceText,
+              targetLang: deepLTarget,
+              isHtml: HTML_FIELDS.has(field),
+            })
+            const text =
+              detectedSourceLang === targetLang ? sourceText : translatedText
 
-          result[item.sourceId] ??= {}
-
-          if (detectedSourceLang === targetLang) {
-            // Same language — mark as sameLanguage sentinel, do not cache
-            result[item.sourceId][field] = sourceText
-            continue
+            result[item.sourceId] ??= {}
+            result[item.sourceId][field] = text
+            cacheRows.push({
+              source_table: sourceTable,
+              source_id: item.sourceId,
+              source_field: field,
+              source_lang: detectedSourceLang,
+              target_lang: targetLang,
+              translated_text: text,
+              char_count: sourceText.length,
+            })
+          } catch {
+            // Keep the original text when DeepL is unavailable or rate-limited.
           }
+        })
+      )
+    }
 
-          result[item.sourceId][field] = translatedText
-
-          ;(async () => {
-            const { error } = await supabase
-              .from("translations")
-              .upsert(
-                {
-                  source_table: sourceTable,
-                  source_id: item.sourceId,
-                  source_field: field,
-                  source_lang: detectedSourceLang,
-                  target_lang: targetLang,
-                  translated_text: translatedText,
-                  char_count: sourceText.length,
-                },
-                { onConflict: "source_table,source_id,source_field,target_lang" }
-              )
-            if (error) {
-              console.warn("[translations/batch] cache upsert failed", {
-                sourceId: item.sourceId,
-                field,
-                error: error.message,
-              })
-            }
-          })().catch((err: unknown) => {
-            console.warn("[translations/batch] cache upsert threw", err)
+    if (cacheRows.length > 0) {
+      const admin = getSupabaseAdminClient()
+      if (!admin) {
+        console.error("[translations/batch] service role is not configured")
+      } else {
+        const { error } = await admin
+          .from("translations")
+          .upsert(cacheRows, {
+            onConflict: "source_table,source_id,source_field,target_lang",
           })
-        } catch {
-          // On DeepL error for a single item, skip it gracefully — original will be shown
+        if (error) {
+          console.warn("[translations/batch] cache upsert failed", {
+            error: error.message,
+          })
         }
       }
     }

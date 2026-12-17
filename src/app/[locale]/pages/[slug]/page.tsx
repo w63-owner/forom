@@ -10,7 +10,6 @@ import { PageVerifyButton } from "@/components/page-verify-button"
 import { PagePropositionSearch } from "@/components/page-proposition-search"
 import { PagePropositionsTable } from "@/components/page-propositions-table"
 import { PageDescriptionTranslatable } from "@/components/page-description-translatable"
-import { prefetchTranslations } from "@/lib/translations/prefetch"
 import { compareStatuses } from "@/lib/status-labels"
 import { getSupabaseServerClient } from "@/utils/supabase/server"
 
@@ -57,16 +56,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PageDashboard({ params, searchParams }: Props) {
   const { slug, locale } = await params
   setRequestLocale(locale)
-  const tCommon = await getTranslations("Common")
-  const tPage = await getTranslations("PageDashboard")
-  const tCategories = await getTranslations("Categories")
+  const [tCommon, tPage, tCategories, supabase] = await Promise.all([
+    getTranslations("Common"),
+    getTranslations("PageDashboard"),
+    getTranslations("Categories"),
+    getSupabaseServerClient(),
+  ])
   const queryParams = (await searchParams) ?? {}
   const sort = queryParams.sort === "recent" ? "recent" : "top"
   const status = queryParams.status && queryParams.status !== "all" ? queryParams.status : null
   const query = queryParams.q?.trim() ?? ""
   const statusSort = queryParams.statusSort === "status" ? "status" : "none"
   const statusOrder = queryParams.statusOrder === "desc" ? "desc" : "asc"
-  const supabase = await getSupabaseServerClient()
   if (!supabase) {
     return (
       <div className="min-h-screen bg-muted/40 px-6 py-16">
@@ -96,41 +97,6 @@ export default async function PageDashboard({ params, searchParams }: Props) {
     notFound()
   }
 
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser()
-  const userId = authUser?.id ?? null
-  const isOwner = userId === page.owner_id
-  const { data: membership } = userId
-    ? await supabase
-        .from("page_members")
-        .select("user_id")
-        .eq("page_id", page.id)
-        .eq("user_id", userId)
-        .maybeSingle()
-    : { data: null }
-  if (page.visibility === "private" && !isOwner && !membership) {
-    notFound()
-  }
-
-  const parentPage =
-    page.parent_page_id
-      ? (
-          await supabase
-            .from("pages")
-            .select("id, name, slug")
-            .eq("id", page.parent_page_id)
-            .maybeSingle()
-        ).data
-      : null
-
-  const { data: childPages } = await supabase
-    .from("pages")
-    .select("id, name, slug")
-    .eq("parent_page_id", page.id)
-    .order("name", { ascending: true })
-    .limit(30)
-
   const propositionQuery = supabase
     .from("propositions")
     .select(
@@ -150,35 +116,51 @@ export default async function PageDashboard({ params, searchParams }: Props) {
     propositionQuery.order("votes_count", { ascending: false })
   }
 
-  const { data: propositions } = await propositionQuery.limit(20)
+  const [authResult, parentResult, childResult, propositionResult] =
+    await Promise.all([
+      supabase.auth.getUser(),
+      page.parent_page_id
+        ? supabase
+            .from("pages")
+            .select("id, name, slug")
+            .eq("id", page.parent_page_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase
+        .from("pages")
+        .select("id, name, slug")
+        .eq("parent_page_id", page.id)
+        .order("name", { ascending: true })
+        .limit(30),
+      propositionQuery.limit(20),
+    ])
+
+  const authUser = authResult.data.user
+  const userId = authUser?.id ?? null
+  const isOwner = userId === page.owner_id
+  if (page.visibility === "private" && !isOwner) {
+    const { data: membership } = userId
+      ? await supabase
+          .from("page_members")
+          .select("user_id")
+          .eq("page_id", page.id)
+          .eq("user_id", userId)
+          .maybeSingle()
+      : { data: null }
+    if (!membership) {
+      notFound()
+    }
+  }
+
+  const parentPage = parentResult.data
+  const childPages = childResult.data
+  const propositions = propositionResult.data
   const sortedPropositions = [...(propositions ?? [])].sort((a, b) => {
     if (statusSort === "status") {
       return compareStatuses(a.status, b.status, statusOrder)
     }
     return 0
   })
-
-  const propositionIds = sortedPropositions.map((item) => item.id).filter(Boolean)
-
-  const [initialVotedIds, initialTranslations] = await Promise.all([
-    sortedPropositions.length > 0
-      ? (async () => {
-          if (propositionIds.length === 0) return []
-          const { data: authData } = await supabase.auth.getUser()
-          const userId = authData.user?.id
-          if (!userId) return []
-          const { data: voteRows } = await supabase
-            .from("votes")
-            .select("proposition_id, type")
-            .eq("user_id", userId)
-            .in("proposition_id", propositionIds)
-          return (voteRows ?? [])
-            .filter((row) => row.type === "Upvote")
-            .map((row) => row.proposition_id)
-        })()
-      : Promise.resolve([]),
-    prefetchTranslations(supabase, propositionIds, "propositions", ["title"], locale),
-  ])
 
   const CATEGORY_KEYS = [
     "country", "region", "city", "district", "supranational",
@@ -363,7 +345,7 @@ export default async function PageDashboard({ params, searchParams }: Props) {
                       }[]
                     | null
                 }[]}
-                initialVotedIds={initialVotedIds}
+                initialVotedIds={[]}
                 query={query}
                 status={status}
                 sort={sort}
@@ -371,7 +353,6 @@ export default async function PageDashboard({ params, searchParams }: Props) {
                 statusOrder={statusOrder}
                 pageOwnerId={page.owner_id ?? null}
                 currentUserId={userData.user?.id ?? null}
-                initialTranslations={initialTranslations}
               />
             </CardContent>
           </Card>
